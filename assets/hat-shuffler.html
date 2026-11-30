@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<html lang="en">
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
@@ -7,17 +6,18 @@
 <title>Hat Shuffle</title>
 <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{box-sizing:border-box;--font:"Comic Sans MS","Comic Sans","Comic Neue","Chalkboard SE",cursive,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f3f4f8;--fg:#1b1c2a;--panel:#fff;--bd:#d6d8e4;--mut:#6b6e85}
+:root{color-scheme:light;box-sizing:border-box;--font:"Comic Sans MS","Comic Sans","Comic Neue","Chalkboard SE",cursive,sans-serif;--ui:Arial,Helvetica,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f3f4f8;--fg:#1b1c2a;--panel:#fff;--bd:#d6d8e4;--mut:#6b6e85}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14151f;--fg:#eceef8;--panel:#1f2130;--bd:#34374d;--mut:#9a9db8}}
 :root[data-theme="dark"]{--bg:#14151f;--fg:#eceef8;--panel:#1f2130;--bd:#34374d;--mut:#9a9db8}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;min-height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--ui);margin:0;min-height:100%}
 .app{display:flex;flex-wrap:wrap;gap:32px;justify-content:center;align-items:flex-start;padding:24px 16px;max-width:1400px;margin:0 auto}
 .left{display:flex;flex-direction:column;align-items:center;gap:16px;flex:2 1 420px;min-width:0}
 .right{flex:1 1 340px;max-width:100%;display:flex;flex-direction:column;gap:14px}
 .card{background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:14px}
 h2{font-size:14px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
-#rows{width:100%;display:flex;flex-direction:column;gap:14px}
+#rows{width:100%;display:flex;flex-direction:column;gap:14px;font-family:var(--font)}
+#rows button,#rows input{font-family:var(--font)}
 .irow{display:flex;align-items:flex-end;gap:6px;background:linear-gradient(#2b1d4a,#3b2766);border-radius:16px;padding:10px 12px 8px;color:#fff}
 .mg{width:64px;flex:none;margin-bottom:22px}
 .rc{flex:1;min-width:0}
@@ -28,6 +28,7 @@ h2{font-size:14px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.06em;
 .num:hover{background:rgba(255,255,255,.08)}
 .num:focus{background:rgba(255,255,255,.16);color:#fff}
 .hat{position:absolute;left:0;top:calc(var(--hs)*1.15);width:var(--hs);height:calc(var(--hs)*.9);cursor:default}
+.hat:focus-visible{outline:3px solid #ffb703;outline-offset:2px;border-radius:8px}
 .hv{position:absolute;inset:0;transition:transform .35s cubic-bezier(.3,1.4,.5,1);z-index:1}
 .hv svg{width:100%;height:100%;display:block}
 .lift .hv{transform:translateY(calc(var(--hs)*-.85))}
@@ -44,11 +45,11 @@ h2{font-size:14px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.06em;
 .st{font-size:14px;min-height:20px;text-align:center;margin-top:2px;opacity:.95}
 .score{font-size:15px;color:var(--mut)}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
-button,.btn{font:600 14px var(--font);padding:8px 14px;border-radius:999px;border:1px solid var(--bd);background:var(--panel);color:var(--fg);cursor:pointer}
+button,.btn{font:600 14px var(--ui);padding:8px 14px;border-radius:999px;border:1px solid var(--bd);background:var(--panel);color:var(--fg);cursor:pointer}
 button.on{background:#ff3b5c;color:#fff;border-color:#ff3b5c}
 button.main{font-size:16px;padding:12px 28px;border:0;background:#ff3b5c;color:#fff}
 button:disabled{opacity:.45;cursor:default}
-input[type=text],input[type=url]{font:15px var(--font);padding:8px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);min-width:0;flex:1}
+input[type=text],input[type=url]{font:15px var(--ui);padding:8px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);min-width:0;flex:1}
 .row{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
 .lbl{font-size:13px;color:var(--mut);width:48px}
 .hint{font-size:12px;color:var(--mut)}
@@ -75,6 +76,7 @@ li button{padding:3px 9px}
   <div class="hint">Tip: click the text above any hat to rename it.</div>
  </div>
  <div class="right">
+  <div class="card"><h2>Save &amp; load</h2><div class="row" style="margin:0 0 6px"><button id="saveJson" disabled>Save to file</button><label class="btn">Load from file<input type="file" id="loadJson" accept=".json,application/json" hidden></label></div><div class="hint" id="fmsg">Saves your items, hat labels and settings as a .json file.</div></div>
   <div class="card"><h2>Difficulty (speed)</h2><div class="row" id="dif" style="margin:0"></div></div>
     <div class="card"><h2>Shuffle length: <span id="secv">10</span> seconds</h2><input type="range" id="secs" min="5" max="20" step="1" value="10" style="width:100%;accent-color:#ff3b5c"><div class="hint">How long the hats keep shuffling (5 to 20 s)</div></div>
   <div class="card"><h2>Shuffling instances (magicians)</h2><div class="row" id="ninst" style="margin:0"></div></div>
@@ -90,7 +92,7 @@ li button{padding:3px 9px}
    <div class="row"><button class="main" id="addItem" style="font-size:14px;padding:9px 20px">Add item</button><span class="hint">Text, image, or both</span></div>
    <details style="margin:4px 0 10px"><summary style="cursor:pointer;font-size:14px;font-weight:700">Import many items (paste a list)</summary>
     <div class="hint" style="margin:8px 0 6px">One item per line. A line that is an image link (ending in .png, .jpg, .gif, .webp or .svg) becomes an image item.</div>
-    <textarea id="bulk" rows="5" placeholder="Apple&#10;Banana&#10;Cherry" style="width:100%;box-sizing:border-box;font:15px var(--font);padding:8px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);resize:vertical"></textarea>
+    <textarea id="bulk" rows="5" placeholder="Apple&#10;Banana&#10;Cherry" style="width:100%;box-sizing:border-box;font:15px var(--ui);padding:8px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);resize:vertical"></textarea>
     <div class="row" style="margin:8px 0 0"><button class="main" id="bulkGo" style="font-size:14px;padding:9px 20px">Import items</button><label class="hint"><input type="checkbox" id="bulkRep"> Replace current list</label></div>
    </details>
    <div id="msg"></div>
@@ -152,7 +154,7 @@ $('#bulkGo').onclick=()=>{
 $('#pendClear').onclick=()=>setPending(null);
 $('#imgFile').onchange=e=>{const f=e.target.files[0];if(f)readFile(f,v=>{setPending(v);msg('')});e.target.value=''};
 addEventListener('paste',e=>{for(const x of e.clipboardData?.items||[])if(x.type.startsWith('image/')){readFile(x.getAsFile(),v=>{setPending(v);msg('')});e.preventDefault();return}});
-$('#imgAdd').onclick=()=>{const u=$('#imgUrl').value.trim();if(!u)return;const im=new Image();im.onload=()=>{setPending(u);$('#imgUrl').value='';msg('')};im.onerror=()=>msg("Couldn't load that image link. Try uploading or pasting the image instead.");im.src=u};
+$('#imgAdd').onclick=()=>{const u=$('#imgUrl').value.trim();if(!u)return;const im=new Image();im.onload=()=>{setPending(u);$('#imgUrl').value='';msg('')};im.onerror=()=>msg("Couldn’t load that image link. Try uploading or pasting the image instead.");im.src=u};
 
 // settings
 function seg(id,opts,get,set){const c=$(id);c.replaceChildren();opts.forEach(([v,l])=>{const b=document.createElement('button');b.textContent=l;b.className=get()===v?'on':'';b.onclick=()=>{if(busy)return;arm(false);set(v);build();renderSettings()};c.append(b)})}
@@ -179,7 +181,10 @@ function build(keep){
     I.nums=[];for(let s=0;s<S.hats;s++){const n=document.createElement('input');n.type='text';n.className='num';n.maxLength=30;n.placeholder='✎';n.value=mags[I.i].labels[s];n.setAttribute('aria-label','Header for hat '+(s+1));n.oninput=()=>{mags[I.i].labels[s]=n.value};I.stage.append(n);I.nums.push(n)}
     for(let s=0;s<S.hats;s++){
       const el=document.createElement('div');el.className='hat';el.innerHTML='<div class="it"></div><div class="hv">'+HAT+'</div>';
-      const h={el,it:el.querySelector('.it'),slot:s};el.onclick=()=>choose(I,h);I.stage.append(el);I.hats.push(h);
+      el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',(S.n>1?'Magician '+(i+1)+', ':'')+'hat '+(s+1));
+      const h={el,it:el.querySelector('.it'),slot:s};el.onclick=()=>choose(I,h);
+      el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(I,h)}};
+      I.stage.append(el);I.hats.push(h);
     }
     I.rev.onclick=()=>reveal(I);inst.push(I);say(I,'Press the hat with the down arrow to hide the card.');
   }
@@ -227,6 +232,7 @@ async function shuffleInst(I){
     const a=hs[Math.floor(Math.random()*hs.length)];let b;do{b=hs[Math.floor(Math.random()*hs.length)]}while(b===a);
     await swap(I,a,b,d);await sleepG(g,d*.1);
   }
+  layout();
   setSt(I,'pick');say(I,'Which hat hides it? Click one!');
 }
 function sync(){
@@ -270,6 +276,39 @@ function reset(){
   arm(false);build();renderSettings();
 }
 $('#reset').onclick=reset;
+
+// save / load
+let dl=null;const note=(m,ok)=>{const e=$('#fmsg');e.textContent=m;e.style.color=ok?'#2a9d8f':''};
+(async()=>{try{dl=await window.claude?.use('downloads')}catch(e){}
+  if(dl)$('#saveJson').disabled=false;else note('Saving to a file isn’t available in this view, but loading still works.')})();
+$('#saveJson').onclick=async()=>{
+  if(!dl)return;
+  const data={app:'hat-shuffle',version:1,settings:{n:S.n,hats:S.hats,diff:S.diff,secs:S.secs},magicians:mags.map(m=>({mode:m.mode,sel:m.sel,labels:m.labels,items:m.items}))};
+  try{await dl.save({filename:'hat-shuffle.json',data:JSON.stringify(data,null,1)});note('Saved.',true)}
+  catch(e){note(e&&e.code==='declined'?'Save cancelled.':'Couldn’t save the file here.')}
+};
+const okImg=v=>typeof v==='string'&&/^(data:image\/|https:\/\/)/i.test(v);
+function applyData(d){
+  if(!d||d.app!=='hat-shuffle'||!Array.isArray(d.magicians))throw 0;
+  const s=d.settings||{},cl=(v,a,b,f)=>Number.isInteger(v)?Math.min(b,Math.max(a,v)):f;
+  gen++;parts=[];
+  S.n=cl(s.n,1,3,1);S.hats=cl(s.hats,1,5,3);S.diff=SPEED[s.diff]?s.diff:'medium';S.secs=cl(s.secs,5,20,10);
+  mags.forEach((m,i)=>{const x=d.magicians[i]||{};
+    m.mode=x.mode==='specific'?'specific':'random';
+    m.items=(Array.isArray(x.items)?x.items:[]).map(it=>({text:typeof it.text==='string'?it.text.slice(0,500):'',img:okImg(it.img)?it.img:null})).filter(it=>it.text||it.img);
+    m.sel=cl(x.sel,0,Math.max(m.items.length-1,0),0);
+    m.labels=[0,1,2,3,4].map(k=>Array.isArray(x.labels)&&typeof x.labels[k]==='string'?x.labels[k].slice(0,30):String(k+1));
+  });
+  cur=0;setPending(null);arm(false);build();renderSettings();
+}
+$('#loadJson').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{applyData(JSON.parse(r.result));note('Loaded '+f.name+'.',true)}catch(x){note('That file doesn’t look like a Hat Shuffle save.')}};
+  r.onerror=()=>note('Couldn’t read that file.');
+  r.readAsText(f);
+};
+
 build();renderSettings();
 </script>
 </body>
