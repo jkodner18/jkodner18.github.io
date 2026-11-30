@@ -38,7 +38,7 @@ canvas{width:100%;display:block;border:4px solid #26324a;background:var(--sky);t
 #recap img{max-width:100%;max-height:70px}#recap span{font:700 14px system-ui,sans-serif;word-break:break-word}
 @keyframes pop{from{transform:scale(.6)}to{transform:scale(1)}}
 #cnt{font:12px 'Press Start 2P',monospace;color:var(--brick)}
-#cimg{max-width:100%;max-height:200px;margin:10px auto;display:block}
+#cimg,#cimg1{max-width:100%;max-height:200px;margin:10px auto;display:block}
 #ctxt{font:26px 'Press Start 2P',monospace;margin:10px 0 16px;word-break:break-word}
 #fcw{text-align:center}
 #fcn{font:12px 'Press Start 2P',monospace;color:var(--brick);margin:8px 0 12px}
@@ -147,7 +147,7 @@ button:disabled{opacity:.4;cursor:default}
 </section>
 <section id="pl" hidden>
 <canvas id="cv" width="800" height="450"></canvas>
-<div id="card" hidden><div class="box"><div id="cnt"></div><div id="face"><div id="ctxt"></div><img id="cimg" alt=""><div id="ctxt2"></div></div><div id="fhint" hidden>Tap the card to flip it</div><div id="recap" hidden></div>
+<div id="card" hidden><div class="box"><div id="cnt"></div><div id="face"><img id="cimg1" alt="" hidden><div id="ctxt"></div><img id="cimg" alt=""><div id="ctxt2"></div></div><div id="fhint" hidden>Tap the card to flip it</div><div id="recap" hidden></div>
 <button id="cok">Keep going</button></div></div>
 <div class="pad" id="padw"><button id="bL">&#9664;</button><button id="bR">&#9654;</button><button id="bU" hidden>&#9650;</button><button id="bD" hidden>&#9660;</button><button id="bJ">JUMP</button></div>
 <div id="fcw" hidden>
@@ -191,11 +191,13 @@ const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??
  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){alert('Browser storage is full. Use smaller images or export to a file.');return false}}};
 /* item = {text: column 1, k: 'text'|'image' (type of column 2), t2: column 2 text, img: column 2 image}. Old saves (with "mode") are converted. */
 const okImg=s=>typeof s=='string'&&(s.startsWith('data:image/')||/^https?:\/\//i.test(s));
-const norm=i=>{i=i||{};const img=typeof i.img=='string'?i.img:'';return{text:String(i.text||''),k:i.k=='image'||i.k=='text'?i.k:(img&&i.mode!='text'?'image':'text'),t2:String(i.t2||''),img}};
+const norm=i=>{i=i||{};const img=typeof i.img=='string'?i.img:'';return{text:String(i.text||''),k:i.k=='image'||i.k=='text'?i.k:(img&&i.mode!='text'?'image':'text'),t2:String(i.t2||''),img,k1:i.k1=='image'?'image':'text',img1:typeof i.img1=='string'?i.img1:''}};
 let items=(store.get('mq.cur',null)||['apple','banana','cat','dog'].map(t=>({text:t}))).map(norm);
 const persist=()=>store.set('mq.cur',items);
 const col2=i=>i.k=='image'?(i.img?{img:i.img}:null):(i.t2?{text:i.t2}:null);
-const has=i=>!!(i.text||col2(i));
+const col1=i=>i.k1=='image'?(i.img1?{img:i.img1}:null):(i.text?{text:i.text}:null);
+const has=i=>!!(col1(i)||col2(i));
+const keepIt=(i,w)=>!!((i.k1!='image'&&i.text)||(w&&i.k1=='image'&&i.img1)||(i.k=='text'&&i.t2)||(w&&i.k=='image'&&i.img));
 let cfgS=Object.assign({disp:'both',first:1,drag:1,show:1},store.get('mq.cfg',{}));
 if(cfgS.disp!='flash')cfgS.disp='both';cfgS.first=cfgS.first==2?2:1;cfgS.shuf=!!cfgS.shuf;cfgS.drag=cfgS.drag==2?2:1;cfgS.show=cfgS.show==2?2:1;
 cfgS.back=cfgS.back=='n'?'n':'q';cfgS.hold=!!cfgS.hold;
@@ -216,12 +218,27 @@ function shrink(file,cb){const r=new FileReader();r.onload=()=>{const im=new Ima
  c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
  cb(c.toDataURL(file.type=='image/png'?'image/png':'image/jpeg',.85))};im.src=r.result};r.readAsDataURL(file)}
 function mk(tag,props,kids){const e=Object.assign(document.createElement(tag),props||{});(kids||[]).forEach(k=>e.append(k));return e}
-let curRow=-1;
+let curRow=-1,curCol=2;
 function renderRows(){
  const box=$('#rows');box.innerHTML='';
  items.forEach((it,i)=>{
-  const t=mk('input',{type:'text',className:'t',value:it.text,placeholder:'Column 1: word or sentence'});
-  t.oninput=()=>{it.text=t.value;persist()};
+  const ks1=mk('select',{title:'What goes in column 1?'},[['text','Col 1: text'],['image','Col 1: image']].map(o=>mk('option',{value:o[0],textContent:o[1]})));
+  ks1.value=it.k1;ks1.dataset.col='1';ks1.onchange=()=>{it.k1=ks1.value;persist();renderRows()};
+  let c1;
+  if(it.k1=='image'){
+   const th1=mk('div',{className:'thumb'});if(it.img1){th1.style.backgroundImage=`url("${it.img1.replace(/"/g,'%22')}")`;th1.style.borderStyle='solid'}
+   const f1=mk('input',{type:'file',accept:'image/*',hidden:true});
+   f1.onchange=()=>f1.files[0]&&shrink(f1.files[0],d=>{it.img1=d;persist();renderRows()});
+   const up1=mk('label',{className:'btn'},['Image',f1]);
+   const clr1=it.img1?mk('button',{textContent:'No img',onclick:()=>{it.img1='';persist();renderRows()}}):'';
+   const pb1=mk('button',{textContent:'Paste',title:'Paste an image from the clipboard',onclick:()=>pasteBtn(i,1)});
+   pb1.dataset.col='1';if(clr1)clr1.dataset.col='1';
+   c1=[th1,up1,pb1,clr1];
+  }else{
+   const t=mk('input',{type:'text',className:'t',value:it.text,placeholder:'Column 1: word or sentence'});
+   t.dataset.col='1';t.oninput=()=>{it.text=t.value;persist()};
+   c1=[t];
+  }
   const ks=mk('select',{title:'What goes in column 2?'},[['text','Col 2: text'],['image','Col 2: image']].map(o=>mk('option',{value:o[0],textContent:o[1]})));
   ks.value=it.k;ks.onchange=()=>{it.k=ks.value;persist();renderRows()};
   let c2;
@@ -231,7 +248,7 @@ function renderRows(){
    f.onchange=()=>f.files[0]&&shrink(f.files[0],d=>{it.img=d;persist();renderRows()});
    const up=mk('label',{className:'btn'},['Image',f]);
    const clr=it.img?mk('button',{textContent:'No img',onclick:()=>{it.img='';persist();renderRows()}}):'';
-   const pb=mk('button',{textContent:'Paste',title:'Paste an image from the clipboard',onclick:()=>pasteBtn(i)});
+   const pb=mk('button',{textContent:'Paste',title:'Paste an image from the clipboard',onclick:()=>pasteBtn(i,2)});
    c2=[th,up,pb,clr];
   }else{
    const t2=mk('input',{type:'text',className:'t',value:it.t2,placeholder:'Column 2 (optional)'});
@@ -239,7 +256,7 @@ function renderRows(){
    c2=[t2];
   }
   const x=mk('button',{className:'x',textContent:'X',title:'Remove item',onclick:()=>{items.splice(i,1);curRow=-1;persist();renderRows()}});
-  const row=mk('div',{className:'row'},[t,ks,...c2,x]);row.addEventListener('focusin',()=>{curRow=i});
+  const row=mk('div',{className:'row'},[ks1,...c1,ks,...c2,x]);row.addEventListener('focusin',e=>{curRow=i;curCol=e.target.dataset&&e.target.dataset.col=='1'?1:2});
   box.append(row);
  });
 }
@@ -247,12 +264,12 @@ $('#add').onclick=()=>{items.push(norm({}));persist();renderRows()};
 
 /* ---------- Paste images from the clipboard ---------- */
 const pmsg=(t,bad)=>{const m=$('#pmsg');m.textContent=t;m.style.color=bad?'#c92a2a':'#2b8a3e'};
-function pasteImg(f,idx){
- if(!(idx>=0&&idx<items.length)){idx=items.findIndex(it=>!col2(it));if(idx<0){items.push(norm({}));idx=items.length-1}}
- const it=items[idx];
- shrink(f,d=>{it.k='image';it.img=d;curRow=idx;persist();renderRows();pmsg('Image pasted into row '+(idx+1)+'.')})}
-async function pasteBtn(i){
- try{for(const c of await navigator.clipboard.read()){const ty=c.types.find(t=>t.startsWith('image/'));if(ty){pasteImg(await c.getType(ty),i);return}}
+function pasteImg(f,idx,col){
+ if(!(idx>=0&&idx<items.length)){idx=items.findIndex(it=>!col2(it));if(idx<0){items.push(norm({}));idx=items.length-1}col=2}
+ const it=items[idx],to1=(col==null?curCol:col)==1&&it.k1=='image';
+ shrink(f,d=>{if(to1)it.img1=d;else{it.k='image';it.img=d}curRow=idx;persist();renderRows();pmsg('Image pasted into row '+(idx+1)+(to1?' (column 1)':'')+'.')})}
+async function pasteBtn(i,col){
+ try{for(const c of await navigator.clipboard.read()){const ty=c.types.find(t=>t.startsWith('image/'));if(ty){pasteImg(await c.getType(ty),i,col);return}}
   pmsg('No image found on the clipboard. Copy an image first.',1)}
  catch(e){pmsg('Your browser blocked that. Click this row and press Ctrl+V (Cmd+V on Mac) instead.',1)}}
 addEventListener('paste',e=>{if($('#ed').hidden||e.target.id=='impbox')return;const cd=e.clipboardData;if(!cd)return;
@@ -265,7 +282,7 @@ addEventListener('paste',e=>{if($('#ed').hidden||e.target.id=='impbox')return;co
 function show(t){if(t=='ed')stopMusic();$('#ed').hidden=t!='ed';$('#pl').hidden=t!='pl';
  $('#tEd').classList.toggle('on',t=='ed');$('#tPl').classList.toggle('on',t=='pl');
  if(t=='pl'){if(!items.some(has)){alert('Add at least one item first.');return show('ed')}
-  if(['match','quiz','mem'].includes($('#gsel').value)&&items.filter(i=>i.text&&col2(i)).length<2){alert(NEED2);return show('ed')}build()}}
+  if(['match','quiz','mem'].includes($('#gsel').value)&&items.filter(i=>col1(i)&&col2(i)).length<2){alert(NEED2);return show('ed')}build()}}
 $('#tEd').onclick=()=>show('ed');$('#tPl').onclick=$('#go').onclick=()=>show('pl');
 
 /* ---------- Audio ---------- */
@@ -327,7 +344,8 @@ function buildMario(){
  for(let i=0;i<5;i++)for(let j=0;j<=i;j++)S.blocks.push({x:S.px-270+i*32,y:G-32*(j+1),w:32,h:32,hard:1,hit:0,bump:0});
  $('#card').hidden=true;keys.l=keys.r=keys.j=keys.u=keys.d=0;playMusic('music')}
 function burst(x,y,c,n){for(let i=0;i<n;i++)S.fx.push({x,y,vx:(Math.random()-.5)*6,vy:-Math.random()*5-1,life:30,c})}
-function setFace(a,b,img){
+function setFace(a,b,img,img1){
+ $('#cimg1').hidden=!img1;if(img1)$('#cimg1').src=img1;
  $('#ctxt').textContent=a||'';$('#ctxt').hidden=!a;
  $('#cimg').hidden=!img;if(img)$('#cimg').src=img;
  $('#ctxt2').textContent=b||'';$('#ctxt2').hidden=!b}
@@ -341,12 +359,12 @@ function flip(){if(!S||!S.fc||S.won||$('#card').hidden)return;S.fc.i^=1;S.fc.see
 $('#face').onclick=flip;
 function reveal(it,rev){
  S.pause=true;if(!rev){S.done++;S.seen.push(it)}snd(rev?'bonk':'reveal');keys.l=keys.r=keys.j=keys.u=keys.d=0;
- const c1=it.text?{text:it.text}:null,c2=col2(it);
+ const c1=col1(it),c2=col2(it);
  if(cfgS.disp=='flash'&&c1&&c2){
   S.fc={order:cfgS.first==2?[c2,c1]:[c1,c2],i:0,seen:0};showFc();
   $('#face').classList.add('flash');$('#fhint').hidden=false;$('#cok').textContent='Flip card'}
  else{
-  S.fc=null;setFace(it.text,c2&&c2.text,c2&&c2.img);
+  S.fc=null;setFace(c1&&c1.text,c2&&c2.text,c2&&c2.img,c1&&c1.img);
   $('#face').classList.remove('flash');$('#fhint').hidden=true;$('#cok').textContent='Keep going'}
  $('#cnt').textContent=rev?'OUCH! REMEMBER THIS?':'\u2605 '+S.done+' / '+S.total;
  $('#recap').hidden=true;$('.box').classList.remove('wide');$('#card').hidden=false;$('#cok').focus()}
@@ -358,8 +376,9 @@ function win(){S.won=true;S.pause=true;S.fc=null;stopMusic();if(S.mode=='mario'&
  $('#face').classList.remove('flash');$('#fhint').hidden=true;
  setFace(S.hgt>=200?'Level clear! Great jump!':'Level clear!','','');
  const r=$('#recap');r.innerHTML='';
- items.filter(has).forEach(it=>{const d=document.createElement('div'),c=col2(it);
-  if(it.text){const t=document.createElement('span');t.textContent=it.text;d.append(t)}
+ items.filter(has).forEach(it=>{const d=document.createElement('div'),c=col2(it),a=col1(it);
+  if(a&&a.text){const t=document.createElement('span');t.textContent=a.text;d.append(t)}
+  if(a&&a.img){const im=new Image();im.src=a.img;d.append(im)}
   if(c&&c.img){const im=new Image();im.src=c.img;d.append(im)}
   if(c&&c.text){const t=document.createElement('span');t.className='c2';t.textContent=c.text;d.append(t)}
   r.append(d)});
@@ -634,7 +653,7 @@ function drawBloom(){
  fxDraw();hud()}
 
 /* ---------- Flashcards activity ---------- */
-function fcSides(it){const a=it.text?{text:it.text}:null,b=col2(it);return a&&b?(cfgS.first==2?[b,a]:[a,b]):[a||b]}
+function fcSides(it){const a=col1(it),b=col2(it);return a&&b?(cfgS.first==2?[b,a]:[a,b]):[a||b]}
 function setFc(a,b,img){$('#fct').textContent=a||'';$('#fct').hidden=!a;$('#fci').hidden=!img;if(img)$('#fci').src=img;$('#fct2').textContent=b||'';$('#fct2').hidden=!b}
 function fcShow(){const s=S,n=s.list.length,f=$('#fcard');
  if(s.end){setFc('All done!','You went through all '+n+' card'+(n>1?'s':'')+'.','');$('#fcn').textContent='\u2605 '+n+' / '+n;
@@ -662,7 +681,7 @@ const mKey=id=>{const s=mSide(S.pairs[id],S.dragSide);return s.img||s.text};
 function mContent(side,cls){const d=document.createElement('div');if(cls)d.className=cls;
  if(side.img){const im=document.createElement('img');im.src=side.img;im.alt='';im.draggable=false;d.append(im)}else d.textContent=side.text;return d}
 function matchInit(){
- const all=shuffled(items.filter(i=>i.text&&col2(i)).map(i=>({c1:{text:i.text},c2:col2(i)})));
+ const all=shuffled(items.filter(i=>col1(i)&&col2(i)).map(i=>({c1:col1(i),c2:col2(i)})));
  if(all.length<2){alert(NEED2);show('ed');return}
  const n=all.length,R=Math.ceil(n/8),rounds=[];for(let r=0;r<R;r++)rounds.push(all.slice(Math.round(r*n/R),Math.round((r+1)*n/R)));
  S={mode:'match',pause:true,won:false,done:0,total:n,tick:0,fx:[],all,rounds,r:0,first:[],t0:performance.now(),running:true,ts:-1,dragSide:cfgS.drag};
@@ -750,7 +769,7 @@ let qTimer=0;
 const qSide=(p,s)=>s==1?p.c1:p.c2,qKey=s=>s.img||s.text;
 function qContent(side,el){el.textContent='';if(side.img){const im=document.createElement('img');im.src=side.img;im.alt='';im.draggable=false;el.append(im)}else el.textContent=side.text}
 function quizInit(){clearTimeout(qTimer);
- const pairs=items.filter(i=>i.text&&col2(i)).map(i=>({c1:{text:i.text},c2:col2(i)}));
+ const pairs=items.filter(i=>col1(i)&&col2(i)).map(i=>({c1:col1(i),c2:col2(i)}));
  if(pairs.length<2){alert(NEED2);show('ed');return}
  S={mode:'quiz',pause:true,won:false,done:0,total:pairs.length,tick:0,fx:[],pairs,queue:shuffled(pairs.map((p,i)=>i)),ok:0,miss:new Set(),t0:performance.now(),running:true,ts:-1,busy:true,ps:cfgS.show};
  $('#card').hidden=true;keys.l=keys.r=keys.j=keys.u=keys.d=0;$('#qtime').textContent='0:00';qHud();qNext()}
@@ -789,7 +808,7 @@ function memBack(b,i){const bk=b.querySelector('.bk'),num=cfgS.back=='n';b.class
  const im=document.createElement('img');im.src=num?MEMN:MEMQ;im.alt='';im.draggable=false;bk.append(im);
  if(num){const t=document.createElement('span');t.className='num';t.textContent=String(i+1);bk.append(t)}}
 function memInit(){clearTimeout(memTimer);
- const all=shuffled(items.filter(i=>i.text&&col2(i)).map(i=>({c1:{text:i.text},c2:col2(i)})));
+ const all=shuffled(items.filter(i=>col1(i)&&col2(i)).map(i=>({c1:col1(i),c2:col2(i)})));
  if(all.length<2){alert(NEED2);show('ed');return}
  const n=all.length,R=Math.ceil(n/8),rounds=[];for(let r=0;r<R;r++)rounds.push(all.slice(Math.round(r*n/R),Math.round((r+1)*n/R)));
  S={mode:'mem',pause:true,won:false,done:0,total:n,tick:0,fx:[],all,rounds,r:0,t0:performance.now(),running:true,ts:-1,moves:0};
@@ -882,9 +901,10 @@ async function unpack(c){c=c.replace(/\s+/g,'');const k=c.slice(0,4),b=ub64u(c.s
  if(k=='LQ0-')return JSON.parse(new TextDecoder().decode(b));throw new Error('bad')}
 const say=(t,bad)=>{const m=$('#codemsg');m.textContent=t;m.style.color=bad?'#c92a2a':'#2b8a3e'};
 $('#mkcode').onclick=async()=>{say('Making code...');
- try{const wantImg=$('#codeimg').checked,list=items.filter(i=>i.text||(i.k=='text'&&i.t2)||(wantImg&&i.k=='image'&&i.img)),out=[];
-  for(const i of list)out.push([i.text,i.k,i.k=='text'?i.t2:'',i.k=='image'&&wantImg&&i.img?(i.img.startsWith('data:')?await small(i.img):i.img):'']);
-  const code=await pack({v:2,g:$('#gsel').value,d:cfgS.disp,f:cfgS.first,s:cfgS.shuf?1:0,m:cfgS.drag,q:cfgS.show,b:cfgS.back,h:cfgS.hold?1:0,i:out});
+ try{const wantImg=$('#codeimg').checked,list=items.filter(i=>keepIt(i,wantImg)),out=[];
+  const sm=async u=>u.startsWith('data:')?await small(u):u;
+  for(const i of list)out.push([i.k1=='image'?'':i.text,i.k,i.k=='text'?i.t2:'',i.k=='image'&&wantImg&&i.img?await sm(i.img):'',i.k1,i.k1=='image'&&wantImg&&i.img1?await sm(i.img1):'']);
+  const code=await pack({v:3,g:$('#gsel').value,d:cfgS.disp,f:cfgS.first,s:cfgS.shuf?1:0,m:cfgS.drag,q:cfgS.show,b:cfgS.back,h:cfgS.hold?1:0,i:out});
   $('#codebox').value=code;const kb=code.length/1024;
   say('Code ready ('+(kb<10?kb.toFixed(1):Math.round(kb))+' KB)'+(kb>60&&wantImg?' - long! Untick "include images" for a shorter code.':'.'))}
  catch(e){say('Could not make a code.',1)}};
@@ -893,7 +913,7 @@ $('#cpcode').onclick=async()=>{const t=$('#codebox');if(!t.value)return say('Pre
 $('#ldcode').onclick=async()=>{const t=$('#codebox').value.trim();if(!t)return say('Paste a code first.',1);
  try{const d=await unpack(t);if(!d||!Array.isArray(d.i))throw 0;
   const im=s=>okImg(s)?s:'';
-  const list=d.i.filter(a=>Array.isArray(a)).map(a=>d.v>=2?norm({text:a[0],k:a[1]=='image'?'image':'text',t2:a[2],img:im(a[3])}):norm({text:a[0],mode:a[1],img:im(a[2])})).filter(has);
+  const list=d.i.filter(a=>Array.isArray(a)).map(a=>d.v>=2?norm({text:a[0],k:a[1]=='image'?'image':'text',t2:a[2],img:im(a[3]),k1:a[4]=='image'?'image':'text',img1:im(a[5])}):norm({text:a[0],mode:a[1],img:im(a[2])})).filter(has);
   if(!list.length)throw 0;items=list;persist();
   if(d.v>=2){cfgS.disp=d.d=='flash'?'flash':'both';cfgS.first=d.f==2?2:1;cfgS.shuf=d.s==1;cfgS.drag=d.m==2?2:1;cfgS.show=d.q==2?2:1;cfgS.back=d.b=='n'?'n':'q';cfgS.hold=d.h==1;saveCfg();syncCfg()}
   if(['mario','inv','pac','bloom','cards','match','quiz','mem'].includes(d.g))$('#gsel').value=d.g;syncCfg();
@@ -902,10 +922,10 @@ $('#ldcode').onclick=async()=>{const t=$('#codebox').value.trim();if(!t)return s
 /* ---------- Save / open a set as a .json file, or open one from a link (?set=file.json) ---------- */
 const GAMES=['mario','inv','pac','bloom','cards','match','quiz','mem'],fsay=(t,bad)=>{const m=$('#filemsg');m.textContent=t;m.style.color=bad?'#c92a2a':'#2b8a3e'};
 $('#svjson').onclick=()=>{
- const wantImg=$('#codeimg').checked,list=items.filter(i=>i.text||(i.k=='text'&&i.t2)||(wantImg&&i.k=='image'&&i.img));
+ const wantImg=$('#codeimg').checked,list=items.filter(i=>keepIt(i,wantImg));
  if(!list.length)return fsay('Add at least one item first.',1);
  const obj={app:'learning-quest',version:2,game:$('#gsel').value,display:cfgS.disp,showFirst:cfgS.first==2?'column2':'column1',shuffle:cfgS.shuf,dragColumn:cfgS.drag==2?'column2':'column1',promptColumn:cfgS.show==2?'column2':'column1',tileBacks:cfgS.back=='n'?'numbers':'question',hideMismatch:cfgS.hold?'button':'auto',
-  items:list.map(i=>i.k=='image'?{column1:i.text,column2Type:'image',column2:wantImg?i.img:''}:{column1:i.text,column2Type:'text',column2:i.t2})};
+  items:list.map(i=>({column1:i.k1=='image'?(wantImg?i.img1:''):i.text,column1Type:i.k1=='image'?'image':'text',...(i.k=='image'?{column2Type:'image',column2:wantImg?i.img:''}:{column2Type:'text',column2:i.t2})}))};
  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
   a.download='learning-quest-set.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
   fsay('Saved '+list.length+' items to learning-quest-set.json.')}
@@ -913,8 +933,8 @@ $('#svjson').onclick=()=>{
 function fromFile(d){
  if(!d||typeof d!='object'||!Array.isArray(d.items))throw 0;
  const im=s=>okImg(s)?s:'';
- const list=d.items.filter(o=>o&&typeof o=='object').slice(0,500).map(o=>{const ty=o.column2Type=='image'?'image':'text';
-  return norm({text:o.column1,k:ty,t2:ty=='text'&&typeof o.column2=='string'?o.column2:'',img:ty=='image'?im(o.column2):''})}).filter(has);
+ const list=d.items.filter(o=>o&&typeof o=='object').slice(0,500).map(o=>{const ty=o.column2Type=='image'?'image':'text',ty1=o.column1Type=='image'?'image':'text';
+  return norm({text:ty1=='text'?o.column1:'',k1:ty1,img1:ty1=='image'?im(o.column1):'',k:ty,t2:ty=='text'&&typeof o.column2=='string'?o.column2:'',img:ty=='image'?im(o.column2):''})}).filter(has);
  if(!list.length)throw 0;
  return{list,g:GAMES.includes(d.game)?d.game:null,disp:d.display=='flash'?'flash':'both',first:d.showFirst=='column2'?2:1,shuf:d.shuffle===true,drag:d.dragColumn=='column2'?2:1,show:d.promptColumn=='column2'?2:1,back:d.tileBacks=='numbers'?'n':'q',hold:d.hideMismatch=='button'}}
 function applySet(r,temp){ /* temp = from a link: show it without overwriting this browser's own saved work */
@@ -951,13 +971,14 @@ $('#impgo').onclick=async()=>{
  if(!rows.length)return imsg('Paste some text first.',1);
  const btn=$('#impgo');btn.disabled=true;
  try{
-  const urls=[...new Set(rows.map(r=>r[1]).filter(isUrl))];
+  const urls=[...new Set(rows.flatMap(r=>r).filter(isUrl))];
   if(urls.length)imsg('Checking '+urls.length+' image link'+(urls.length>1?'s':'')+'...');
   const ok={};await Promise.all(urls.map(async u=>{ok[u]=await probe(u)}));
   let pics=0,failed=0;
   const add=rows.map(([a,b])=>{
-   if(isUrl(b)){if(ok[b]){pics++;return norm({text:a,k:'image',img:b})}failed++}
-   return norm({text:a,k:'text',t2:b})}).filter(has);
+   const o={text:a};if(isUrl(a)){if(ok[a]){pics++;o.text='';o.k1='image';o.img1=a}else failed++}
+   if(isUrl(b)){if(ok[b]){pics++;return norm({...o,k:'image',img:b})}failed++}
+   return norm({...o,k:'text',t2:b})}).filter(has);
   if($('#imprep').checked)items=add;else items.push(...add);
   persist();renderRows();
   $('#impbox').value='';
