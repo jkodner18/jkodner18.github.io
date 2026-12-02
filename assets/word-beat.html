@@ -18,6 +18,7 @@ h1{font:400 34px "Caveat Brush","Comic Sans MS",cursive;margin:8px 0 14px}
 label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 input[type=number],select,textarea{background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit}
 input[type=number]{width:90px}
+input[type=range]{width:160px;accent-color:var(--ac);vertical-align:middle}
 textarea{width:100%;height:84px;resize:vertical}
 button{font:inherit;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:10px;padding:8px 14px;cursor:pointer}
 button.pri{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:700;font-size:18px;padding:12px 28px}
@@ -76,7 +77,7 @@ input[type=text]{background:var(--bg);color:var(--fg);border:1px solid var(--bd)
     <div><label for="file">Sound file (built-in track is loaded; pick another to replace it)</label><input id="file" type="file" accept="audio/*"></div>
     <div><label for="bpm">BPM</label><input id="bpm" type="number" value="91.55" min="40" max="240" step="0.01"></div>
     <div><label for="off">Beat grid offset (sec)</label><input id="off" type="number" value="0.31" min="0" step="0.01"></div>
-    <div><label for="cs">Tiles start (sec)</label><input id="cs" type="number" value="5.6" min="0" step="0.1"></div>
+    <div><label for="cs">Tiles start (sec)</label><input id="cs" type="number" value="5.8" min="0" step="0.1"></div>
     <div><label for="ce">Tiles end (sec)</label><input id="ce" type="number" value="29" min="0" step="0.1"></div>
     <div><label for="tpb">Tiles per beat</label><select id="tpb"><option value="1">1 (slow)</option><option value="2" selected>2 (fast)</option><option value="4">4 (very fast)</option></select></div>
     <div><label for="nudge">Sync nudge (ms)</label><input id="nudge" type="number" value="-50" step="5"></div>
@@ -88,12 +89,13 @@ input[type=text]{background:var(--bg);color:var(--fg);border:1px solid var(--bd)
   </div>
   <p class="note">Load your track, press Preview, tap along to set BPM, and hit “Mark beat 1” on the first downbeat. With no file, a metronome click is used.</p>
   </details>
-  <p class="note" id="sub">Using the built-in track (about 91.55 BPM). Every round replays it; tiles light from 0:05.6 to 0:29 at 2 tiles per beat, pausing between beep bursts.</p>
+  <p class="note" id="sub">Using the built-in track (about 91.55 BPM). Every round replays it; tiles light from 0:05.8 to 0:29 at 2 tiles per beat, pausing between beep bursts.</p>
 </div>
 <div class="card">
   <label>Playback options</label>
   <div style="margin-top:10px">
     <span class="chk"><label for="order" style="margin:0">Order</label><select id="order"><option value="random">Random</option><option value="manual">Manual (as listed)</option></select></span>
+    <span class="chk"><label for="spd" style="margin:0">Speed <b id="spdv">100%</b></label><input id="spd" type="range" min="50" max="100" step="5" value="100" aria-label="Playback speed"></span>
   </div>
   <div style="margin-top:10px">
     <div class="row"><div style="flex:1;min-width:200px"><label>Cards: add text or images (you can also paste images with Ctrl/Cmd+V), then reorder with the arrows</label></div>
@@ -144,18 +146,50 @@ const PASSES=2,N=8;
 let ac,audio=null,running=false,preview=false,raf=0;
 const fileData=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});
 const decode=ab=>new Promise((res,rej)=>{ensureAC();const q=ac.decodeAudioData(ab,res,rej);if(q&&q.catch)q.catch(rej)});
-function makePlayer(buf){let src=null,startCtx=0,startPos=0,playing=false;
-  const startSrc=()=>{src=ac.createBufferSource();src.buffer=buf;src.loop=p.loop;src.connect(ac.destination);src.start(0,startPos);startCtx=ac.currentTime;playing=true};
+function stretchBuffer(buf,r){
+  const sr=buf.sampleRate,nc=buf.numberOfChannels,L=buf.length,outL=Math.round(L/r);
+  const N=2048,Hs=N>>1,D=4,delta=256,len=Hs/D;
+  const ch=[];for(let c=0;c<nc;c++)ch.push(buf.getChannelData(c));
+  const m=new Float32Array(L);for(let c=0;c<nc;c++){const x=ch[c];for(let i=0;i<L;i++)m[i]+=x[i]/nc}
+  const ML=Math.floor(L/D),md=new Float32Array(ML);
+  for(let i=0;i<ML;i++){let s=0;for(let j=0;j<D;j++)s+=m[i*D+j];md[i]=s/D}
+  const w=new Float32Array(N);for(let i=0;i<N;i++)w[i]=.5-.5*Math.cos(2*Math.PI*i/N);
+  const out=[];for(let c=0;c<nc;c++)out.push(new Float32Array(outL+N));
+  const at=(a,i)=>i>=0&&i<a.length?a[i]:0;
+  const frames=Math.ceil(outL/Hs)+1;let prevP=0;
+  for(let k=0;k<frames;k++){
+    const s=(k-1)*Hs,nom=Math.round((s+Hs)*r)-Hs;let p=nom;
+    if(k>0){
+      const tp=prevP+Hs,td=Math.round(tp/D),nomd=Math.round(nom/D);
+      let best=-1e30,bp=nomd;
+      for(let q=Math.floor((nom-delta)/D);q<=Math.ceil((nom+delta)/D);q++){
+        let cc=0,e=1e-9;for(let j=0;j<len;j++){const a=at(md,q+j);cc+=a*at(md,td+j);e+=a*a}
+        const sc=cc/Math.sqrt(e)-1e-7*Math.abs(q-nomd);if(sc>best){best=sc;bp=q}}
+      const c0=bp*D;let b2=-1e30;p=c0;
+      for(let o=-D;o<=D;o++){const pp=c0+o;let cc=0,e=1e-9;
+        for(let j=0;j<Hs;j+=2){const a=at(m,pp+j);cc+=a*at(m,tp+j);e+=a*a}
+        const sc=cc/Math.sqrt(e)-1e-7*Math.abs(o);if(sc>b2){b2=sc;p=pp}}
+    }
+    for(let c=0;c<nc;c++){const o=out[c],x=ch[c];
+      for(let i=0;i<N;i++){const oi=s+i,xi=p+i;if(oi<0||oi>=outL+N||xi<0||xi>=L)continue;o[oi]+=x[xi]*w[i]}}
+    prevP=p}
+  const ob=ac.createBuffer(nc,outL,sr);for(let c=0;c<nc;c++)ob.copyToChannel(out[c].subarray(0,outL),c);return ob}
+function makePlayer(buf){let src=null,startCtx=0,startPos=0,playing=false,cur=buf,er=1,spd=1,cache=new Map();
+  const startSrc=()=>{src=ac.createBufferSource();src.buffer=cur;src.loop=p.loop;src.connect(ac.destination);src.start(0,startPos/er);startCtx=ac.currentTime;playing=true};
   const stopSrc=()=>{try{src.stop()}catch(e){}try{src.disconnect()}catch(e){}src=null;playing=false};
-  const p={loop:true,preservesPitch:true,playbackRate:1,get duration(){return buf.duration},get paused(){return !playing},
-    get currentTime(){if(!playing)return startPos;const t=startPos+(ac.currentTime-startCtx);return p.loop?t%buf.duration:Math.min(t,buf.duration)},
+  const p={loop:true,get duration(){return buf.duration},get paused(){return !playing},get er(){return er},get speed(){return spd},
+    get currentTime(){if(!playing)return startPos;const t=startPos+(ac.currentTime-startCtx)*er;return p.loop?t%buf.duration:Math.min(t,buf.duration)},
     set currentTime(v){const was=playing;if(was)stopSrc();startPos=((v%buf.duration)+buf.duration)%buf.duration;if(was)startSrc()},
+    setSpeed(r){r=Math.min(1,Math.max(.25,+r||1));if(r===spd)return;ensureAC();
+      let nb=r===1?buf:cache.get(r);if(!nb){nb=stretchBuffer(buf,r);cache.set(r,nb);if(cache.size>3)cache.delete(cache.keys().next().value)}
+      const was=playing,pos=p.currentTime;if(was)stopSrc();
+      cur=nb;spd=r;er=buf.length/nb.length;startPos=pos;if(was)startSrc()},
     play(){ensureAC();if(!playing)startSrc();return Promise.resolve()},
     pause(){if(!playing)return;startPos=p.currentTime;stopSrc()}};
   return p}
 (async()=>{let b;try{const bin=atob(DEFAULT_SRC.split(",")[1]),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);b=await decode(u.buffer)}
   catch(e){ensureAC();b=ac.createBuffer(1,Math.round(ac.sampleRate*31),ac.sampleRate);$("sub").textContent="Could not play the built-in track; running silently. Pick a sound file to replace it."}
-  if(!audio)audio=makePlayer(b)})();
+  if(!audio){audio=makePlayer(b);audio.setSpeed(speed())}})();
 let level=1,startLevel=1,lastBeat=null,counter=0,started=false,mt=0,lastNow=0,rate=1,pos=-1,pass=0,seq=0;
 
 function setLevel(n){level=n}
@@ -189,7 +223,7 @@ $("imgs").onchange=async e=>{const fs=[...e.target.files];e.target.value="";try{
 $("clr").onclick=()=>{clearAll();renderItems()};
 renderItems();
 $("file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("sub").textContent="Loading "+f.name+"\u2026";
-  try{const b=await decode(await f.arrayBuffer());if(audio)audio.pause();preview=false;$("prev").textContent="Preview";audio=makePlayer(b);soundName=f.name;$("sub").textContent="Loaded: "+f.name}
+  try{const b=await decode(await f.arrayBuffer());if(audio)audio.pause();preview=false;$("prev").textContent="Preview";audio=makePlayer(b);audio.setSpeed(speed());soundName=f.name;$("sub").textContent="Loaded: "+f.name}
   catch(err){$("sub").textContent="Could not read the sound file \u201c"+f.name+"\u201d."}};
 let soundName=null,taps=[];
 $("tap").onclick=()=>{const n=performance.now();if(taps.length&&n-taps[taps.length-1]>2000)taps=[];taps.push(n);taps=taps.slice(-8);
@@ -198,7 +232,7 @@ $("mark").onclick=()=>{if(audio)$("off").value=audio.currentTime.toFixed(2)};
 $("prev").onclick=()=>{
   if(!audio){$("sub").textContent="Load a sound file first.";return}
   if(preview){audio.pause();preview=false;$("prev").textContent="Preview"}
-  else{audio.playbackRate=1;audio.play();preview=true;$("prev").textContent="Stop preview"}};
+  else{audio.setSpeed(speed());audio.play();preview=true;$("prev").textContent="Stop preview"}};
 
 function ensureAC(){if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume()}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -233,7 +267,7 @@ function onBeat(bi){
 function nextRound(){level++;lastBeat=null;deal();$("title").classList.remove("go");$("title").textContent="Round "+level+"/"+total();audio.currentTime=0;audio.play()}
 
 function clock(){
-  if(audio)return audio.currentTime-lat()-(+$("off").value||0)-(+$("nudge").value||0)/1000;
+  if(audio){const er=audio.er;return audio.currentTime-(lat()+(+$("nudge").value||0)/1000)*er-(+$("off").value||0)}
   const n=performance.now();mt+=(n-lastNow)/1000*rate;lastNow=n;return mt}
 function loop(){
   if(!running)return;
@@ -249,8 +283,8 @@ function start(){
   if(preview){audio.pause();preview=false;$("prev").textContent="Preview"}
   P=plan();level=1;seq=0;lastBeat=null;switching=false;
   deal();hl(-1);$("title").classList.remove("go");$("title").textContent="Round "+level+"/"+total();$("play").hidden=false;
-  audio.playbackRate=1;audio.currentTime=0;audio.play();running=true;loop()}
-function halt(){running=false;cancelAnimationFrame(raf);if(audio){audio.pause();audio.playbackRate=1}}
+  audio.setSpeed(speed());audio.currentTime=0;audio.play();running=true;loop()}
+function halt(){running=false;cancelAnimationFrame(raf);if(audio){audio.pause()}}
 function finish(){halt();hl(-1);$("title").classList.remove("go");$("iter").textContent="";$("title").textContent="Nice job!"}
 function home(){halt();$("play").hidden=true}
 let R=[{its:[]}],selR=0,selI=0;
@@ -291,7 +325,7 @@ $("delR").onclick=()=>{if(R.length<2)return;R.splice(selR,1);selR=Math.max(0,sel
 $("applyall").onclick=()=>{const src=ensureIter(selR,selI),q=plan();for(let i=0;i<q.iters;i++)if(i!==selI){const t=getIter(selR,i);t.auto=false;t.slots=src.slots.slice()}renderRounds()};
 ["bpm","off","cs","ce","tpb","bon","boff","order"].forEach(id=>$(id).addEventListener("change",renderRounds));
 
-const SETKEYS=["bpm","off","cs","ce","tpb","nudge","bon","boff","order"],b2d=new Map();
+const SETKEYS=["bpm","off","cs","ce","tpb","nudge","bon","boff","order","spd"],b2d=new Map();
 function toData(u){if(!u||u.startsWith("data:"))return Promise.resolve(u);if(b2d.has(u))return b2d.get(u);
   const p=fetch(u).then(r=>r.blob()).then(b=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(b)}));b2d.set(u,p);return p}
 const serCard=async c=>c.t==="img"?{t:"img",v:await toData(c.v),name:c.name}:{t:"text",v:c.v};
@@ -317,7 +351,7 @@ async function loadGame(file){const msg=$("sub");
   try{const d=JSON.parse(await file.text());
     if(!d||d.app!=="say-the-word-on-beat"||!Array.isArray(d.items)||!Array.isArray(d.rounds))throw new Error("this is not a Say the Word on Beat save file");
     const S=d.settings||{};
-    SETKEYS.forEach(k=>{if(S[k]!=null)$(k).value=S[k]});
+    SETKEYS.forEach(k=>{if(S[k]!=null)$(k).value=S[k]});spdLabel();applySpeed();
     items=d.items.map(c=>c.t==="img"?{t:"img",v:c.v,name:c.name}:{t:"text",v:String(c.v)});
     const key=itKey(),cd=s=>!s?null:s.ref!=null?(items[s.ref]||null):s.t==="img"?{t:"img",v:s.v,name:s.name}:{t:"text",v:String(s.v)};
     R=d.rounds.length?d.rounds.map(()=>({its:[]})):[{its:[]}];selR=0;selI=0;
@@ -345,6 +379,12 @@ $("pasteimg").onclick=async()=>{
     if(!bl.length){$("pmsg").textContent="No image found on the clipboard. Copy an image first.";return}
     addBlobs(bl)}
   catch(e){$("pmsg").textContent="Your browser didn\u2019t allow reading the clipboard from this button. Click on the page and press Ctrl+V (Cmd+V on Mac) instead."}};
+function speed(){return Math.min(100,Math.max(25,+$("spd").value||100))/100}
+function spdLabel(){const v=speed();$("spdv").textContent=Math.round(v*100)+"% ("+((+$("bpm").value||91.55)*v).toFixed(1)+" BPM)"}
+function applySpeed(){if(!audio)return;const v=speed();if(audio.speed===v)return;const m=$("sub");m.textContent="Adjusting speed\u2026";
+  setTimeout(()=>{try{audio.setSpeed(v);m.textContent="Speed set to "+Math.round(v*100)+"%."}catch(e){m.textContent="Could not change speed: "+((e&&e.message)||e)}},30)}
+$("spd").addEventListener("input",spdLabel);$("spd").addEventListener("change",applySpeed);$("bpm").addEventListener("input",spdLabel);
+spdLabel();
 renderRounds();window.__rdy=true;
 $("go").onclick=start;
 $("home").onclick=home;
